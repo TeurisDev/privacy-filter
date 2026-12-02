@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Filter</title>
+<style>
+  /* Sin fuentes externas: una herramienta de privacidad no debe llamar a terceros al cargar */
+  :root {
+    --bg:#f3f5f7; --surface:#fff; --ink:#17212b; --muted:#566270; --line:#d5dbe1;
+    --accent:#1d5e8c; --on-accent:#fff; --danger:#a12d2d; --focus:#1d5e8c;
+    --hit-ink:#17212b;  /* texto sobre los colores de categoría, siempre oscuro */
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#12171c; --surface:#1a2128; --ink:#e4e9ee; --muted:#9aa6b2; --line:#2f3a45;
+      --accent:#7db4e0; --on-accent:#0e1a24; --danger:#f19a9a; --focus:#7db4e0;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1180px; margin:0 auto; padding:28px 16px 64px; }
+
+  header { margin-bottom:24px; max-width:70ch; }
+  h1 { font-size:1.6rem; line-height:1.2; margin:0 0 6px; }
+  header p { margin:0; color:var(--muted); }
+
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
+  @media (max-width:880px) { .grid { grid-template-columns:1fr; } }
+  section { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:18px; }
+  .stack > * + * { margin-top:20px; }
+  .head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  h2 { font-size:1.05rem; margin:0; }
+  .step { color:var(--muted); font-weight:500; margin-right:.35em; }
+  .hint { color:var(--muted); font-size:.875rem; margin:4px 0 0; }
+
+  textarea, .view {
+    width:100%; font:14px/1.65 var(--mono); color:var(--ink);
+    background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px;
+  }
+  textarea { min-height:280px; resize:vertical; }
+  textarea::placeholder { color:var(--muted); }
+  .view { min-height:280px; max-height:540px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .view.short { min-height:96px; }
+  .empty { color:var(--muted); font-family:inherit; }
+
+  button { font:inherit; font-size:.95rem; min-height:40px; padding:8px 16px; border-radius:8px; cursor:pointer;
+           border:1px solid var(--line); background:var(--surface); color:var(--ink); }
+  button:hover:not(:disabled) { border-color:var(--muted); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+  button.primary:hover:not(:disabled) { filter:brightness(1.08); }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+  textarea:focus-visible { outline-offset:0; }
+
+  .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  .status { color:var(--muted); font-size:.9rem; }
+  .status.error { color:var(--danger); }
+
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; padding:2px; background:var(--bg); }
+  .seg button { border:0; background:transparent; min-height:34px; padding:6px 12px; border-radius:6px; }
+  .seg button[aria-pressed=true] { background:var(--surface); box-shadow:0 0 0 1px var(--line); font-weight:600; }
+
+  .legend { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0; padding:0; list-style:none; }
+  .legend li { font-size:.8rem; padding:3px 10px; border-radius:999px; color:var(--hit-ink); font-weight:600; }
+  .legend .n { font-variant-numeric:tabular-nums; font-weight:700; }
+
+  /* fragmentos coloreados por categoría: texto siempre oscuro para leerse en claro y en oscuro */
+  .tok, .hit { color:var(--hit-ink); border-radius:4px; padding:1px 3px; }
+  .tok { font-weight:600; }
+  .hit { font:inherit; border:0; min-height:0; cursor:pointer; white-space:pre-wrap; text-align:left; }
+  .hit:hover { box-shadow:0 0 0 2px var(--ink); }
+  .hit[aria-pressed=true] { background:transparent !important; color:var(--muted); text-decoration:line-through;
+                            box-shadow:inset 0 0 0 1px var(--muted); }
+
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+  th { color:var(--muted); font-weight:600; }
+  td:nth-child(2) { font-family:var(--mono); font-size:.85rem; }
+
+  .note { color:var(--muted); font-size:.875rem; margin:12px 0 0; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Privacy Filter</h1>
+    <p>Quita los datos personales de un texto antes de pasárselo a una IA. Nada se guarda: al cerrar o recargar la pestaña se borra todo.</p>
+  </header>
+
+  <div class="stack">
+    <div class="grid">
+      <section aria-labelledby="h-input">
+        <div class="head">
+          <h2 id="h-input"><label for="input"><span class="step">1</span>Texto original</label></h2>
+        </div>
+        <textarea id="input" placeholder="Pega aquí el texto que quieres enviar a la IA" aria-describedby="input-hint"></textarea>
+        <div class="actions">
+          <button class="primary" id="analyze" type="button">Analizar</button>
+          <span class="status" id="status" role="status"></span>
+        </div>
+        <p class="hint" id="input-hint">Atajo: Ctrl + Enter.</p>
+      </section>
+
+      <section aria-labelledby="h-output">
+        <div class="head">
+          <h2 id="h-output"><span class="step">2</span>Texto anonimizado</h2>
+          <div class="seg" role="group" aria-label="Modo de sustitución">
+            <button id="m-tag" type="button" aria-pressed="true">Etiquetas</button>
+            <button id="m-tok" type="button" aria-pressed="false">Tokens + tabla</button>
+          </div>
+        </div>
+        <div class="view" id="output" tabindex="0" role="region" aria-labelledby="h-output"><span class="empty">Aquí aparecerá el texto listo para copiar.</span></div>
+        <ul class="legend" id="legend" aria-label="Datos detectados por categoría"></ul>
+        <div class="actions">
+          <button class="primary" id="copy" type="button" disabled>Copiar texto anonimizado</button>
+          <span class="status" id="copy-status" role="status"></span>
+        </div>
+        <p class="note">Revisa el resultado antes de enviarlo: la detección es automática y no es infalible.</p>
+      </section>
+    </div>
+
+    <section aria-labelledby="h-hits">
+      <div class="head">
+        <h2 id="h-hits">Detecciones</h2>
+      </div>
+      <p class="hint" style="margin:-4px 0 10px">Pulsa un dato marcado para excluirlo si no es personal; vuelve a pulsarlo para incluirlo.</p>
+      <div class="view short" id="highlight" tabindex="-1"><span class="empty">Todavía no hay nada analizado.</span></div>
+    </section>
+
+    <div class="grid" id="tok-area" hidden>
+      <section aria-labelledby="h-restore">
+        <div class="head">
+          <h2 id="h-restore"><label for="ai"><span class="step">3</span>Restaurar la respuesta de la IA</label></h2>
+        </div>
+        <textarea id="ai" class="short" style="min-height:160px" placeholder="Pega aquí la respuesta de la IA con los tokens [PERSONA_1], [EMAIL_1]…"></textarea>
+        <div class="actions">
+          <button id="restore" type="button">Restaurar datos</button>
+          <button id="copy-restored" type="button" disabled>Copiar respuesta restaurada</button>
+          <span class="status" id="restore-status" role="status"></span>
+        </div>
+        <div class="view short" id="restored" tabindex="0" role="region" aria-label="Respuesta restaurada" hidden></div>
+      </section>
+
+      <section aria-labelledby="h-table">
+        <div class="head">
+          <h2 id="h-table">Tabla de tokens</h2>
+        </div>
+        <table>
+          <caption class="sr-only">Cada token y el dato real que sustituye</caption>
+          <thead><tr><th scope="col">Token</th><th scope="col">Dato real</th><th scope="col">Categoría</th></tr></thead>
+          <tbody id="table"></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+// Categoría → color y tipos concretos que agrupa (el token conserva el tipo concreto: a la IA le sirve)
+const CATEGORIES = {
+  "Persona":    {color:"#f9a8a8", types:["PERSONA"]},
+  "Contacto":   {color:"#93c5fd", types:["EMAIL", "TELEFONO", "DIRECCION", "URL"]},
+  "Documento":  {color:"#f0abfc", types:["DNI_NIE", "NSS", "CIF", "MATRICULA"]},
+  "Financiero": {color:"#5eead4", types:["IBAN", "TARJETA", "CUENTA"]},
+  "Fecha":      {color:"#fdba74", types:["FECHA"]},
+  "Credencial": {color:"#fca5a5", types:["SECRETO"]},
+};
+const CATEGORY = {};
+for (const [cat, c] of Object.entries(CATEGORIES)) for (const t of c.types) CATEGORY[t] = cat;
+const category = t => CATEGORY[t] || "Contacto";
+const color = t => CATEGORIES[category(t)].color;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SOURCE = {model: "detectado por el modelo", regex: "detectado por regla", lista: "detectado por lista de nombres"};
+
+// Estado solo en memoria: desaparece al cerrar o recargar la pestaña.
+let text = "", entities = [], mode = "tag", tokenMap = {};
+
+function say(msg, error = false, where = "status") {
+  $(where).textContent = msg;
+  $(where).classList.toggle("error", error);
+}
+
+function renderLegend() {
+  const counts = {};
+  for (const e of entities) if (!e.off) counts[category(e.type)] = (counts[category(e.type)] || 0) + 1;
+  $("legend").innerHTML = Object.entries(CATEGORIES).map(([cat, c]) =>
+    `<li style="background:${c.color}" title="${c.types.join(", ")}">${cat}${text ? ` <span class="n">${counts[cat] || 0}</span>` : ""}</li>`).join("");
+}
+renderLegend();
+
+async function analyze() {
+  text = $("input").value;
+  if (!text.trim()) { say("Pega primero un texto.", true); $("input").focus(); return; }
+  $("analyze").disabled = true;
+  say(text.length > 10000 ? "Analizando… Un texto largo puede tardar un par de minutos." : "Analizando…");
+  try {
+    const r = await fetch("api/detect", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text})});
+    if (!r.ok) {
+      const detail = await r.json().then(j => j.detail, () => null);
+      throw new Error(detail || `El servidor respondió con un error (${r.status}).`);
+    }
+    entities = (await r.json()).entities.map(e => ({...e, off:false}));
+    say(entities.length ? `${entities.length} datos personales detectados.` : "No se ha detectado ningún dato personal. Revísalo igualmente.");
+    render();
+  } catch (e) {
+    // sin conexión, o la sesión caducó y el login redirige a Google (fetch no puede seguirlo)
+    say(e instanceof TypeError ? "No se pudo conectar. Si llevas un rato sin usarlo, recarga la página para volver a iniciar sesión."
+                               : e.message, true);
+  } finally {
+    $("analyze").disabled = false;
+  }
+}
+$("analyze").onclick = analyze;
+$("input").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) analyze(); });
+
+function setMode(m) {
+  mode = m;
+  $("m-tag").setAttribute("aria-pressed", m === "tag");
+  $("m-tok").setAttribute("aria-pressed", m === "tok");
+  $("tok-area").hidden = m !== "tok";
+  render();
+}
+$("m-tag").onclick = () => setMode("tag");
+$("m-tok").onclick = () => setMode("tok");
+
+// Devuelve [{plain}|{entity, label}] recorriendo el texto; el mismo valor recibe siempre el mismo token.
+function segments() {
+  const counters = {}, byValue = {};
+  tokenMap = {};
+  const out = [];
+  let pos = 0;
+  for (const e of entities) {
+    out.push({plain: text.slice(pos, e.start)});
+    let label;
+    if (e.off) label = null;
+    else if (mode === "tag") label = `[${e.type}]`;
+    else {
+      const key = e.type + "|" + e.text.trim().toLowerCase();
+      if (!byValue[key]) {
+        counters[e.type] = (counters[e.type] || 0) + 1;
+        byValue[key] = `[${e.type}_${counters[e.type]}]`;
+        tokenMap[byValue[key]] = {original: e.text, type: e.type};
+      }
+      label = byValue[key];
+    }
+    out.push({entity: e, label});
+    pos = e.end;
+  }
+  out.push({plain: text.slice(pos)});
+  return out;
+}
+
+function anonymized() {
+  return segments().map(s => s.plain ?? (s.label ?? s.entity.text)).join("");
+}
+
+function hitButton(s) {
+  const e = s.entity, i = entities.indexOf(e), cat = category(e.type);
+  const how = e.source === "model" ? `${SOURCE.model} (${Math.round(e.score * 100)} %)` : SOURCE[e.source];
+  return `<button type="button" class="hit" data-i="${i}" aria-pressed="${e.off}" style="background:${color(e.type)}"
+    title="${cat} · ${how}" aria-label="${esc(e.text)}, ${cat}${e.off ? ", excluido" : ""}">${esc(e.text)}</button>`;
+}
+
+function render() {
+  if (!text) return;
+  const segs = segments();
+  $("output").innerHTML = segs.map(s => s.plain !== undefined ? esc(s.plain)
+    : s.label ? `<span class="tok" style="background:${color(s.entity.type)}">${esc(s.label)}</span>` : esc(s.entity.text)).join("");
+  $("highlight").innerHTML = segs.map(s => s.plain !== undefined ? esc(s.plain) : hitButton(s)).join("");
+  $("table").innerHTML = Object.entries(tokenMap).map(([tok, v]) =>
+    `<tr><td><span class="tok" style="background:${color(v.type)}">${esc(tok)}</span></td><td>${esc(v.original)}</td><td>${category(v.type)}</td></tr>`).join("");
+  $("copy").disabled = false;
+  $("copy-status").textContent = "";  // el aviso de copiado ya no corresponde al texto nuevo
+  renderLegend();
+}
+
+$("highlight").onclick = ev => {
+  const b = ev.target.closest(".hit");
+  if (!b) return;
+  const i = +b.dataset.i;
+  entities[i].off = !entities[i].off;
+  render();
+  // render() rehace los botones: devolver el foco al mismo dato para seguir con el teclado
+  $("highlight").querySelector(`.hit[data-i="${i}"]`)?.focus();
+};
+
+// navigator.clipboard solo existe en páginas seguras (HTTPS o localhost); por http en la red local se usa execCommand
+function legacyCopy(str) {
+  const t = document.createElement("textarea");
+  t.value = str;
+  t.setAttribute("readonly", "");
+  t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.appendChild(t);
+  t.select();
+  const ok = document.execCommand("copy");
+  t.remove();
+  if (!ok) throw new Error("copy");
+}
+
+async function copy(str, done, where) {
+  try {
+    if (navigator.clipboard) await navigator.clipboard.writeText(str);
+    else legacyCopy(str);
+    say(done, false, where);
+  } catch {
+    say("No se pudo copiar automáticamente. Selecciona el texto y cópialo con Ctrl + C.", true, where);
+  }
+}
+$("copy").onclick = () => copy(anonymized(), "Copiado. Ya puedes pegarlo en la IA.", "copy-status");
+
+$("restore").onclick = () => {
+  const out = $("ai").value.replace(/\[([A-Z_]+_\d+)\]/g, m => tokenMap[m]?.original ?? m);
+  $("restored").textContent = out;
+  $("restored").hidden = false;
+  $("copy-restored").disabled = !out;
+};
+$("copy-restored").onclick = () => copy($("restored").textContent, "Copiado.", "restore-status");
+</script>
+</body>
+</html>

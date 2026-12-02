@@ -1,0 +1,5 @@
+.env
+emails.txt*
+__pycache__/
+test_detect.py
+deploy/

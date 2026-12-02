@@ -1,0 +1,5 @@
+# versiones fijadas: la batería de test_detect.py está validada con estas
+fastapi==0.141.1
+uvicorn==0.52.4
+transformers==5.16.1
+torch==2.13.0
