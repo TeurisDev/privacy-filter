@@ -1,6 +1,7 @@
-# Privacy Filter
-
-Quita los datos personales de un texto **antes** de enviarlo a una IA externa y los vuelve a poner en la respuesta.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/banner-dark.svg">
+  <img src="docs/img/banner-light.svg" width="100%" alt="Privacy Filter. Quita los datos personales antes de que lleguen a una IA">
+</picture>
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -20,6 +21,26 @@ Cada vez que alguien pega un correo en un chatbot decide, casi siempre sin darse
 - **Dos salidas:** etiquetas (`[PERSONA]`, `[EMAIL]`…) para copiar y usar, o tokens (`[PERSONA_1]`, `[EMAIL_1]`…) con una tabla que permite **restaurar los datos** en la respuesta de la IA.
 - **Sin persistencia:** el servidor no guarda ni registra textos, y la tabla de tokens solo vive en la memoria de la pestaña.
 - **Acceso controlado:** login con Google mediante oauth2-proxy y una lista de emails autorizados.
+
+## Cómo funciona
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant N as Navegador
+    participant P as oauth2-proxy
+    participant A as API (FastAPI)
+    U->>N: Pega un texto con datos personales
+    N->>P: POST /api/detect
+    P->>A: Solo si el email está en la lista
+    A->>A: Modelo por trozos + reglas españolas
+    A-->>N: Posiciones y tipos (no guarda nada)
+    N->>N: Sustituye por tokens y guarda la tabla en memoria
+    U->>N: Copia el texto con tokens a la IA y pega su respuesta
+    N->>N: Restaura los datos reales en la respuesta
+```
+
+El servidor **solo detecta**: devuelve posiciones y tipos. La sustitución por tokens, la tabla y la restauración se hacen en el navegador, así que los datos reales nunca salen de la pestaña ni se guardan en el servidor.
 
 ![Restauración de la respuesta de la IA y tabla de tokens](docs/img/captura-2-tokens-restaurar.png)
 
