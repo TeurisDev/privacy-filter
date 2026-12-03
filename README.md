@@ -1,23 +1,48 @@
 # Privacy Filter
 
-Servicio web interno que detecta datos personales (PII) con el modelo abierto
-[`openai/privacy-filter`](https://huggingface.co/openai/privacy-filter) y con reglas regex para identificadores españoles
-(DNI/NIE, IBAN, tarjeta, NSS, CIF, matrícula), y devuelve el texto listo para pasárselo a una IA.
+Quita los datos personales de un texto **antes** de enviarlo a una IA externa y los vuelve a poner en la respuesta.
 
-- **Etiquetas**: sustituye cada dato por `[PERSONA]`, `[EMAIL]`…
-- **Tokens + tabla**: `[PERSONA_1]`, `[EMAIL_1]`…, una tabla token ↔ original, y una opción para restaurar los datos en la respuesta de la IA.
-
-La tabla solo existe en la memoria de la pestaña: al cerrarla o recargarla desaparece. El servidor no guarda ni registra textos.
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Modelo](https://img.shields.io/badge/modelo-openai%2Fprivacy--filter-FFD21E?style=flat-square&logo=huggingface&logoColor=black)
+![OWASP LLM Top 10](https://img.shields.io/badge/OWASP-LLM02_%C2%B7_LLM10-000000?style=flat-square&logo=owasp&logoColor=white)
 
 Proyecto del Máster en Ciberseguridad (Campus Internacional de Ciberseguridad – ENIIT y UCAM, con Telefónica Tech).
 
 ![Texto original y texto anonimizado con tokens](docs/img/captura-1-anonimizado.png)
 
+## Qué hace
+
+Cada vez que alguien pega un correo en un chatbot decide, casi siempre sin darse cuenta, qué datos salen de su perímetro. Privacy Filter se ejecuta en tu servidor y detecta los datos personales antes de que eso pase.
+
+- **Detección por capas:** el modelo abierto [`openai/privacy-filter`](https://huggingface.co/openai/privacy-filter) más reglas para identificadores españoles validadas con su dígito de control: DNI/NIE, IBAN (mod 97), tarjetas (Luhn), NSS, CIF, teléfono y matrícula.
+- **Dos salidas:** etiquetas (`[PERSONA]`, `[EMAIL]`…) para copiar y usar, o tokens (`[PERSONA_1]`, `[EMAIL_1]`…) con una tabla que permite **restaurar los datos** en la respuesta de la IA.
+- **Sin persistencia:** el servidor no guarda ni registra textos, y la tabla de tokens solo vive en la memoria de la pestaña.
+- **Acceso controlado:** login con Google mediante oauth2-proxy y una lista de emails autorizados.
+
 ![Restauración de la respuesta de la IA y tabla de tokens](docs/img/captura-2-tokens-restaurar.png)
 
 *Los datos de las capturas son ficticios.*
 
+## Lo que aprendí rompiéndolo
+
+| Problema | Qué pasaba | Solución |
+|---|---|---|
+| El modelo solo no basta | Entrenado sobre todo en inglés: en 78 comprobaciones en español dejó escapar 9 datos (nombres cortos con tilde, un NIE, una matrícula) | Reglas con dígito de control y una lista de nombres de respaldo: 0 escapes |
+| Sumar detectores no siempre suma | Analizar también una copia sin tildes recuperaba algún nombre, pero se inventaba otros ("Nacio", "Movil") | Quitarla y cubrir ese hueco con la lista de nombres |
+| La disponibilidad también es seguridad | Un texto de ~15 páginas subía la memoria por encima de 8 GB y el sistema mataba el proceso (OWASP LLM10, Unbounded Consumption) | Analizar por trozos solapados: pico fijo de 3,26 GB incluso con 100.000 caracteres |
+
+La batería de pruebas creció con los fallos que iba encontrando, así que no es un benchmark: con textos nuevos habrá errores y el resultado lo revisa siempre una persona. Y es **seudonimización, no anonimización**: el contexto puede seguir identificando a alguien, así que reduce el riesgo de OWASP LLM02 (Sensitive Information Disclosure), pero no lo elimina.
+
 Cómo funciona por dentro y cómo modificarlo: [docs/DOCUMENTACION_TECNICA.md](docs/DOCUMENTACION_TECNICA.md).
+
+## Contenido
+
+- [Arrancar en local](#arrancar-en-local)
+- [Requisitos](#requisitos)
+- [Despliegue en un VPS Linux con Nginx](#despliegue-en-un-vps-linux-con-nginx)
+- [Diferencias en Rocky/RHEL](#diferencias-en-rockyrhel)
 
 ## Arrancar en local
 
